@@ -1,0 +1,33 @@
+[package]
+name = "codecraft-seo-suite"
+version = "0.1.0"
+description = "Code Craft SEO Suite — cross-platform desktop SEO toolkit"
+authors = ["Code Craft"]
+edition = "2021"
+rust-version = "1.77"
+
+[lib]
+name = "codecraft_seo_suite_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
+reqwest = { version = "0.12", features = ["gzip", "json"] }
+scraper = "0.20"
+url = "2"
+texting_robots = "0.2"
+rusqlite = { version = "0.32", features = ["bundled"] }
+
+# Size-optimized but disk/time-friendly: thin LTO instead of fat LTO so the
+# release build fits comfortably on a constrained disk while still shrinking
+# the binary well.
+[profile.release]
+lto = "thin"
+opt-level = "s"
+strip = true

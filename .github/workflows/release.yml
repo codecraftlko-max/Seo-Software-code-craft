@@ -1,0 +1,63 @@
+name: Release
+
+# Builds Windows + macOS installers and attaches them to a draft GitHub Release.
+# Trigger by pushing a tag like `v0.1.0`, or run manually from the Actions tab.
+#
+# Prereq: push the `codecraft-seo-suite` folder to a GitHub repo (it is the repo
+# root — package.json + src-tauri live here). No Mac hardware needed; the macOS
+# runner produces the .dmg/.app for you.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+jobs:
+  build:
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest # Apple Silicon + Intel (universal .dmg)
+            args: "--target universal-apple-darwin"
+            rust_targets: "aarch64-apple-darwin,x86_64-apple-darwin"
+          - platform: windows-latest # .exe (NSIS) + .msi (WiX)
+            args: ""
+            rust_targets: ""
+
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_targets }}
+
+      - name: Cache Rust build
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install frontend dependencies
+        run: npm install
+
+      - name: Build app + bundle installers
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: "Code Craft SEO Suite ${{ github.ref_name }}"
+          releaseBody: "Download the installer for your OS below."
+          releaseDraft: true
+          prerelease: false
+          args: ${{ matrix.args }}

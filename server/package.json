@@ -1,0 +1,16 @@
+{
+  "name": "codecraft-seo-suite-server",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Web backend for the Code Craft SEO Suite (seo.coodecraft.com). Serves the built frontend and proxies the crawl/SERP/backlink work the browser can't do directly.",
+  "scripts": {
+    "start": "node index.mjs"
+  },
+  "dependencies": {
+    "cheerio": "^1.0.0",
+    "express": "^4.21.2",
+    "robots-parser": "^3.0.1",
+    "stripe": "^17.5.0"
+  }
+}
