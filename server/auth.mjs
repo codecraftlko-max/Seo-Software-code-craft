@@ -15,6 +15,11 @@ const DATA_DIR = path.join(__dirname, "data");
 const STORE = path.join(DATA_DIR, "users.json");
 const TRIAL_DAYS = 10;
 const DAY = 86_400_000;
+const ADMIN_EMAILS = (process.env.ADMIN_EMAILS || "")
+  .split(",")
+  .map((s) => s.trim().toLowerCase())
+  .filter(Boolean);
+const isAdminEmail = (email) => ADMIN_EMAILS.includes(String(email).toLowerCase());
 
 function load() {
   try {
@@ -53,7 +58,7 @@ function licenseFor(user) {
   };
 }
 
-const publicUser = (u) => ({ email: u.email, createdAt: u.createdAt });
+const publicUser = (u) => ({ email: u.email, createdAt: u.createdAt, isAdmin: !!u.isAdmin });
 
 // Helpers used by the billing layer.
 export function userFromToken(token) {
@@ -65,6 +70,87 @@ export function setUserPlan(userId, plan) {
   const u = db.users.find((x) => x.id === userId);
   if (!u) return false;
   u.plan = plan;
+  save(db);
+  return true;
+}
+
+// ---- Admin helpers ----
+function adminUserView(u) {
+  const lic = licenseFor(u);
+  return {
+    id: u.id,
+    email: u.email,
+    plan: u.plan,
+    isAdmin: !!u.isAdmin,
+    createdAt: u.createdAt,
+    status: lic.status,
+    daysLeft: lic.daysLeft,
+    trialEndsAt: lic.trialEndsAt,
+  };
+}
+
+export function listUsers() {
+  return load().users.map(adminUserView);
+}
+
+export function adminStats() {
+  const db = load();
+  const price = { pro: 29, agency: 79 };
+  const byPlan = {};
+  let trialsActive = 0;
+  let trialsExpired = 0;
+  let paid = 0;
+  let mrr = 0;
+  for (const u of db.users) {
+    const lic = licenseFor(u);
+    byPlan[lic.plan] = (byPlan[lic.plan] || 0) + 1;
+    if (lic.plan === "trial") {
+      lic.status === "active" ? trialsActive++ : trialsExpired++;
+    } else if (u.plan !== "free") {
+      paid++;
+      mrr += price[u.plan] || 0;
+    }
+  }
+  return { totalUsers: db.users.length, trialsActive, trialsExpired, paid, mrrEstimate: mrr, byPlan };
+}
+
+export function adminSetPlan(userId, plan) {
+  const allowed = ["trial", "free", "pro", "agency", "lifetime"];
+  if (!allowed.includes(plan)) return false;
+  const db = load();
+  const u = db.users.find((x) => x.id === userId);
+  if (!u) return false;
+  u.plan = plan;
+  if (plan === "trial") u.trialEnds = Date.now() + TRIAL_DAYS * DAY;
+  save(db);
+  return true;
+}
+
+export function adminExtendTrial(userId, days) {
+  const db = load();
+  const u = db.users.find((x) => x.id === userId);
+  if (!u) return false;
+  u.plan = "trial";
+  const base = Math.max(Date.now(), u.trialEnds || 0);
+  u.trialEnds = base + (Number(days) || 0) * DAY;
+  save(db);
+  return true;
+}
+
+export function adminToggleAdmin(userId, value) {
+  const db = load();
+  const u = db.users.find((x) => x.id === userId);
+  if (!u) return false;
+  u.isAdmin = !!value;
+  save(db);
+  return true;
+}
+
+export function adminDeleteUser(userId) {
+  const db = load();
+  const before = db.users.length;
+  db.users = db.users.filter((x) => x.id !== userId);
+  if (db.users.length === before) return false;
   save(db);
   return true;
 }
@@ -94,6 +180,8 @@ export function authRouter() {
       trialStart: now,
       trialEnds: now + TRIAL_DAYS * DAY,
       createdAt: new Date(now).toISOString(),
+      // First-ever signup bootstraps admin when no ADMIN_EMAILS is configured.
+      isAdmin: isAdminEmail(email) || (ADMIN_EMAILS.length === 0 && db.users.length === 0),
     };
     db.users.push(user);
     save(db);

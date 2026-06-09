@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin · Code Craft SEO Suite</title>
+  <style>
+    :root { --blue:#207de9; --blue-dark:#1763bc; --blue-50:#eaf3fd; --navy:#0f1e36; --ink:#1b2a41; --muted:#5a6b82; --line:#e3e9f2; --bg:#f4f7fb; --green:#18a957; --red:#e5484d; --amber:#f5a623; }
+    *{box-sizing:border-box} body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+    a{color:var(--blue)}
+    .topbar{background:var(--navy);color:#fff;display:flex;align-items:center;justify-content:space-between;padding:12px 24px}
+    .brand{display:flex;align-items:center;gap:10px;font-weight:800}
+    .brand .mark{width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,var(--blue),#4aa0ff);display:grid;place-items:center;font-size:13px}
+    .brand small{font-weight:500;color:#8aa0c2}
+    .wrap{max-width:1180px;margin:0 auto;padding:24px}
+    .card{background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 1px 2px rgba(16,36,71,.06),0 4px 16px rgba(16,36,71,.06);padding:20px;margin-bottom:18px}
+    .btn{padding:9px 16px;border-radius:8px;border:1px solid transparent;font-weight:600;cursor:pointer;font-size:14px;background:#eef2f8;color:var(--ink)}
+    .btn:hover{background:#e6ecf5}
+    .btn-primary{background:var(--blue);color:#fff}.btn-primary:hover{background:var(--blue-dark)}
+    .btn-sm{padding:5px 10px;font-size:12px}
+    .btn-danger{background:#fdecec;color:var(--red)}
+    .input{padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:14px;width:100%}
+    .stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-bottom:18px}
+    .stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+    .stat .v{font-size:28px;font-weight:800}.stat .l{color:var(--muted);font-size:13px}
+    table{width:100%;border-collapse:collapse;font-size:13px}
+    th{text-align:left;color:var(--muted);font-weight:600;padding:10px;border-bottom:1px solid var(--line);white-space:nowrap}
+    td{padding:9px 10px;border-bottom:1px solid #eef2f7;vertical-align:middle}
+    tr:hover td{background:#fafbfe}
+    select.plan{padding:5px 8px;border:1px solid var(--line);border-radius:7px;font-size:12px}
+    .badge{display:inline-block;padding:2px 9px;border-radius:20px;font-size:11px;font-weight:700}
+    .b-active{background:rgba(24,169,87,.14);color:var(--green)} .b-expired{background:rgba(229,72,77,.12);color:var(--red)}
+    .b-admin{background:var(--blue-50);color:var(--blue-dark)}
+    .msg{padding:11px 15px;border-radius:9px;margin-bottom:14px;display:none}
+    .msg.err{background:rgba(229,72,77,.1);color:var(--red);display:block}
+    .msg.ok{background:rgba(24,169,87,.12);color:var(--green);display:block}
+    .login{max-width:380px;margin:60px auto}
+    .login h1{font-size:20px;text-align:center;margin:0 0 4px}.login p{text-align:center;color:var(--muted);margin:0 0 18px}
+    label{display:block;font-weight:600;font-size:13px;margin:0 0 6px}
+    .row-actions{display:flex;gap:6px;flex-wrap:wrap}
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script>
+    const TOKEN_KEY = "ccseo:admin";
+    const token = () => localStorage.getItem(TOKEN_KEY) || "";
+    const setToken = (t) => localStorage.setItem(TOKEN_KEY, t);
+    const clearToken = () => localStorage.removeItem(TOKEN_KEY);
+    const root = document.getElementById("root");
+    const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+    async function adminApi(path, opts = {}) {
+      const res = await fetch("/api/admin" + path, Object.assign({
+        headers: { Authorization: "Bearer " + token(), "Content-Type": "application/json" },
+      }, opts));
+      if (res.status === 403) { clearToken(); render(); throw new Error("Not authorized"); }
+      return res;
+    }
+
+    function shell(inner) {
+      return `<div class="topbar">
+        <div class="brand"><span class="mark">CC</span><span>Code Craft <small>Admin</small></span></div>
+        <div>${token() ? '<a href="#" id="logout" style="color:#c7d3e6">Sign out</a>' : ''}</div>
+      </div><div class="wrap">${inner}</div>`;
+    }
+
+    function renderLogin(err) {
+      root.innerHTML = shell(`
+        <div class="card login">
+          <h1>Admin sign in</h1><p>Manage users, plans and billing.</p>
+          <div class="msg ${err ? "err" : ""}">${esc(err || "")}</div>
+          <label>Email</label><input id="em" class="input" type="email" placeholder="admin@coodecraft.com" style="margin-bottom:12px" />
+          <label>Password</label><input id="pw" class="input" type="password" placeholder="••••••••" style="margin-bottom:16px" />
+          <button id="go" class="btn btn-primary" style="width:100%">Sign in</button>
+        </div>`);
+      const submit = async () => {
+        const email = document.getElementById("em").value.trim();
+        const password = document.getElementById("pw").value;
+        try {
+          const res = await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
+          const d = await res.json();
+          if (!res.ok) throw new Error(d.error || "Login failed");
+          if (!d.user || !d.user.isAdmin) throw new Error("This account doesn't have admin access.");
+          setToken(d.token); render();
+        } catch (e) { renderLogin(e.message); }
+      };
+      document.getElementById("go").onclick = submit;
+      document.getElementById("pw").addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); });
+    }
+
+    function planSelect(u) {
+      const opts = ["trial", "free", "pro", "agency", "lifetime"];
+      return `<select class="plan" data-act="plan" data-id="${u.id}">${opts.map((o) => `<option value="${o}" ${o === u.plan ? "selected" : ""}>${o}</option>`).join("")}</select>`;
+    }
+
+    async function renderDashboard() {
+      root.innerHTML = shell(`<div class="msg" id="msg"></div><div id="stats"></div><div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><h2 style="margin:0">Users</h2><button class="btn btn-sm" id="refresh">Refresh</button></div><div style="overflow:auto" id="users">Loading…</div></div>`);
+      document.getElementById("logout").onclick = (e) => { e.preventDefault(); clearToken(); render(); };
+      document.getElementById("refresh").onclick = renderDashboard;
+      try {
+        const [stats, usersResp] = await Promise.all([
+          (await adminApi("/stats")).json(),
+          (await adminApi("/users")).json(),
+        ]);
+        document.getElementById("stats").innerHTML = `<div class="stat-grid">
+          ${statCard("Total users", stats.totalUsers)}
+          ${statCard("Active trials", stats.trialsActive, "var(--amber)")}
+          ${statCard("Paid customers", stats.paid, "var(--green)")}
+          ${statCard("Est. MRR", "$" + stats.mrrEstimate, "var(--blue)")}
+          ${statCard("Expired trials", stats.trialsExpired, "var(--red)")}
+        </div>`;
+        renderUsers(usersResp.users || []);
+      } catch (e) { /* handled by adminApi */ }
+    }
+
+    function statCard(label, value, color) {
+      return `<div class="stat"><div class="v" ${color ? `style="color:${color}"` : ""}>${value}</div><div class="l">${label}</div></div>`;
+    }
+
+    function renderUsers(users) {
+      const rows = users.length ? users.map((u) => `<tr>
+        <td><strong>${esc(u.email)}</strong></td>
+        <td>${planSelect(u)}</td>
+        <td>${u.plan === "trial" ? `<span class="badge ${u.status === "active" ? "b-active" : "b-expired"}">${u.status}</span>` : `<span class="badge b-active">${esc(u.plan)}</span>`}</td>
+        <td>${u.plan === "trial" && u.daysLeft != null ? u.daysLeft + "d" : "—"}</td>
+        <td style="color:var(--muted)">${new Date(u.createdAt).toLocaleDateString()}</td>
+        <td>${u.isAdmin ? '<span class="badge b-admin">admin</span>' : "—"}</td>
+        <td><div class="row-actions">
+          <button class="btn btn-sm" data-act="extend" data-id="${u.id}">+10d</button>
+          <button class="btn btn-sm" data-act="toggle" data-id="${u.id}" data-val="${u.isAdmin ? 0 : 1}">${u.isAdmin ? "Revoke admin" : "Make admin"}</button>
+          <button class="btn btn-sm btn-danger" data-act="delete" data-id="${u.id}" data-email="${esc(u.email)}">Delete</button>
+        </div></td>
+      </tr>`).join("") : `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:24px">No users yet.</td></tr>`;
+      document.getElementById("users").innerHTML = `<table>
+        <thead><tr><th>Email</th><th>Plan</th><th>Status</th><th>Trial</th><th>Joined</th><th>Role</th><th>Actions</th></tr></thead>
+        <tbody>${rows}</tbody></table>`;
+      document.querySelectorAll("[data-act]").forEach((el) => el.addEventListener(el.tagName === "SELECT" ? "change" : "click", () => handleAction(el)));
+    }
+
+    function flash(text, ok) {
+      const m = document.getElementById("msg");
+      if (!m) return;
+      m.className = "msg " + (ok ? "ok" : "err");
+      m.textContent = text;
+      setTimeout(() => { m.className = "msg"; }, 2500);
+    }
+
+    async function handleAction(el) {
+      const id = el.dataset.id;
+      const act = el.dataset.act;
+      try {
+        if (act === "plan") {
+          await adminApi(`/users/${id}/plan`, { method: "POST", body: JSON.stringify({ plan: el.value }) });
+          flash("Plan updated", true); renderDashboard();
+        } else if (act === "extend") {
+          await adminApi(`/users/${id}/extend`, { method: "POST", body: JSON.stringify({ days: 10 }) });
+          flash("Trial extended 10 days", true); renderDashboard();
+        } else if (act === "toggle") {
+          await adminApi(`/users/${id}/admin`, { method: "POST", body: JSON.stringify({ isAdmin: el.dataset.val === "1" }) });
+          flash("Admin role updated", true); renderDashboard();
+        } else if (act === "delete") {
+          if (!confirm(`Delete ${el.dataset.email}? This cannot be undone.`)) return;
+          const res = await adminApi(`/users/${id}`, { method: "DELETE" });
+          if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.error || "Delete failed"); }
+          flash("User deleted", true); renderDashboard();
+        }
+      } catch (e) { flash(e.message, false); }
+    }
+
+    function render() { token() ? renderDashboard() : renderLogin(); }
+    render();
+  </script>
+</body>
+</html>

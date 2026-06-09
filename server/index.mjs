@@ -4,6 +4,8 @@
 // Content Analyzer, and secret-keyed SERP / backlink lookups. API keys live in
 // server env vars and never reach the browser. Read-only, white-hat only.
 
+import "dotenv/config";
+
 import express from "express";
 import fs from "node:fs";
 import path from "node:path";
@@ -11,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { runAudit } from "./crawler.mjs";
 import { authRouter } from "./auth.mjs";
 import { billingRouter } from "./billing.mjs";
+import { adminRouter } from "./admin.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -28,6 +31,9 @@ app.use("/api/auth", authRouter());
 
 // Billing — card (Stripe) + crypto (Coinbase Commerce) checkout.
 app.use("/api/billing", billingRouter());
+
+// Admin — full access to users, plans, trials, stats.
+app.use("/api/admin", adminRouter());
 
 // Site Auditor — robots-aware crawl.
 app.post("/api/audit", async (req, res) => {
@@ -149,9 +155,10 @@ const dist = path.join(__dirname, "..", "dist");
 app.use("/assets", express.static(path.join(dist, "assets")));
 app.get(["/app", "/app/*"], (_req, res) => res.sendFile(path.join(dist, "index.html")));
 
-// ---- The marketing site at / ----
+// ---- The marketing site at / + admin at /admin ----
 const landingDir = path.join(__dirname, "public");
 app.use(express.static(landingDir));
+app.get("/admin", (_req, res) => res.sendFile(path.join(landingDir, "admin.html")));
 app.get("*", (_req, res) => res.sendFile(path.join(landingDir, "index.html")));
 
 const port = process.env.PORT || 8787;
