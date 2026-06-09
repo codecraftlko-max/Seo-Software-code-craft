@@ -4,7 +4,7 @@
 // Content Analyzer, and secret-keyed SERP / backlink lookups. API keys live in
 // server env vars and never reach the browser. Read-only, white-hat only.
 
-import "dotenv/config";
+import "./env.mjs";
 
 import express from "express";
 import fs from "node:fs";

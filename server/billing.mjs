@@ -17,6 +17,8 @@ const STRIPE_SECRET = process.env.STRIPE_SECRET_KEY || "";
 const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || "";
 const COINBASE_KEY = process.env.COINBASE_COMMERCE_KEY || "";
 const COINBASE_WEBHOOK_SECRET = process.env.COINBASE_WEBHOOK_SECRET || "";
+const NOWPAYMENTS_API_KEY = process.env.NOWPAYMENTS_API_KEY || "";
+const NOWPAYMENTS_IPN_SECRET = process.env.NOWPAYMENTS_IPN_SECRET || "";
 const SITE_URL = process.env.SITE_URL || "http://localhost:8787";
 
 function authUser(req) {
@@ -83,11 +85,45 @@ async function createCoinbaseCharge(user, planId) {
   return j.data;
 }
 
+async function createNowPaymentsInvoice(user, planId) {
+  const p = PLANS[planId];
+  const res = await fetch("https://api.nowpayments.io/v1/invoice", {
+    method: "POST",
+    headers: { "x-api-key": NOWPAYMENTS_API_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      price_amount: p.price / 100,
+      price_currency: "usd",
+      order_id: `${user.id}:${planId}`,
+      order_description: `Code Craft SEO Suite — ${p.name}`,
+      ipn_callback_url: `${SITE_URL}/api/billing/webhook/nowpayments`,
+      success_url: `${SITE_URL}/app?upgraded=1`,
+      cancel_url: `${SITE_URL}/#pricing`,
+    }),
+  });
+  if (!res.ok) throw new Error(`NOWPayments HTTP ${res.status}`);
+  const j = await res.json();
+  return j.invoice_url;
+}
+
+// NOWPayments signs the IPN body as HMAC-SHA512 over the key-sorted JSON.
+function sortObject(obj) {
+  if (Array.isArray(obj)) return obj.map(sortObject);
+  if (obj && typeof obj === "object") {
+    return Object.keys(obj)
+      .sort()
+      .reduce((acc, k) => {
+        acc[k] = sortObject(obj[k]);
+        return acc;
+      }, {});
+  }
+  return obj;
+}
+
 export function billingRouter() {
   const r = express.Router();
 
   r.get("/plans", (_req, res) => {
-    res.json({ plans: PLANS, methods: { card: !!STRIPE_SECRET, crypto: !!COINBASE_KEY } });
+    res.json({ plans: PLANS, methods: { card: !!STRIPE_SECRET, crypto: !!(NOWPAYMENTS_API_KEY || COINBASE_KEY) } });
   });
 
   r.post("/checkout", async (req, res) => {
@@ -98,9 +134,15 @@ export function billingRouter() {
     if (!PLANS[planId]) return res.status(400).json({ error: "Unknown plan." });
     try {
       if (method === "crypto") {
-        if (!COINBASE_KEY) return res.status(503).json({ error: "Crypto payments aren't configured yet (set COINBASE_COMMERCE_KEY)." });
-        const charge = await createCoinbaseCharge(user, planId);
-        return res.json({ url: charge.hosted_url, provider: "coinbase" });
+        if (NOWPAYMENTS_API_KEY) {
+          const url = await createNowPaymentsInvoice(user, planId);
+          return res.json({ url, provider: "nowpayments" });
+        }
+        if (COINBASE_KEY) {
+          const charge = await createCoinbaseCharge(user, planId);
+          return res.json({ url: charge.hosted_url, provider: "coinbase" });
+        }
+        return res.status(503).json({ error: "Crypto payments aren't configured yet (set NOWPAYMENTS_API_KEY)." });
       }
       if (!STRIPE_SECRET) return res.status(503).json({ error: "Card payments aren't configured yet (set STRIPE_SECRET_KEY)." });
       const url = await createStripeSession(user, planId);
@@ -145,6 +187,27 @@ export function billingRouter() {
     if (event && (event.type === "charge:confirmed" || event.type === "charge:resolved")) {
       const md = event.data?.metadata || {};
       if (md.userId && md.plan) setUserPlan(md.userId, md.plan);
+    }
+    res.json({ received: true });
+  });
+
+  // NOWPayments IPN — HMAC-SHA512 of the key-sorted JSON body.
+  r.post("/webhook/nowpayments", (req, res) => {
+    if (!NOWPAYMENTS_IPN_SECRET) return res.status(503).end();
+    let payload;
+    try {
+      payload = JSON.parse(req.rawBody.toString("utf8"));
+    } catch {
+      return res.status(400).end();
+    }
+    const computed = crypto
+      .createHmac("sha512", NOWPAYMENTS_IPN_SECRET)
+      .update(JSON.stringify(sortObject(payload)))
+      .digest("hex");
+    if (req.headers["x-nowpayments-sig"] !== computed) return res.status(400).send("Invalid signature");
+    if (payload.payment_status === "finished" || payload.payment_status === "confirmed") {
+      const [userId, plan] = String(payload.order_id || "").split(":");
+      if (userId && plan && PLANS[plan]) setUserPlan(userId, plan);
     }
     res.json({ received: true });
   });

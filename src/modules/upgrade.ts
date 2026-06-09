@@ -45,7 +45,7 @@ export function renderUpgrade(): void {
           </div>`,
         ).join("")}
       </div>
-      <p class="muted" style="text-align:center;margin:14px 0 0;font-size:12px">Pay securely with crypto via Coinbase Commerce. Card payments coming soon · cancel anytime.</p>
+      <p class="muted" style="text-align:center;margin:14px 0 0;font-size:12px">Pay securely with crypto (BTC, ETH, USDT &amp; more) via NOWPayments. Card payments coming soon · cancel anytime.</p>
     </div>`;
   document.body.appendChild(overlay);
 
