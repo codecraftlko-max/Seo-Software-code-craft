@@ -41,12 +41,11 @@ export function renderUpgrade(): void {
             <ul style="list-style:none;padding:0;margin:12px 0 16px;display:flex;flex-direction:column;gap:7px;font-size:13px">
               ${p.features.map((f) => `<li>✓ ${escapeHtml(f)}</li>`).join("")}
             </ul>
-            <button class="btn btn-primary pay-card" data-plan="${p.id}" style="width:100%;justify-content:center;margin-bottom:8px">Pay with card</button>
-            <button class="btn pay-crypto" data-plan="${p.id}" style="width:100%;justify-content:center">Pay with crypto</button>
+            <button class="btn btn-primary pay-crypto" data-plan="${p.id}" style="width:100%;justify-content:center">Pay with crypto</button>
           </div>`,
         ).join("")}
       </div>
-      <p class="muted" style="text-align:center;margin:14px 0 0;font-size:12px">Cards secured by Stripe · crypto by Coinbase Commerce · cancel anytime.</p>
+      <p class="muted" style="text-align:center;margin:14px 0 0;font-size:12px">Pay securely with crypto via Coinbase Commerce. Card payments coming soon · cancel anytime.</p>
     </div>`;
   document.body.appendChild(overlay);
 
